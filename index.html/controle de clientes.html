@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão de Clientes - Magalu Style</title>
+
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            /* --- TEMA PADRÃO (DARK) --- */
+            --bg-master: #050507; 
+            --bg-sidebar: #0E0E12; 
+            --bg-card: #141419;
+            --text-main: #FFFFFF; 
+            --text-muted: #9CA3AF;
+            --border: 1px solid rgba(255, 255, 255, 0.1);
+            --input-bg: #09090b;
+            --input-border: #333;
+            
+            /* CORES DA MARCA/ELEMENTOS */
+            --chart-blue: #0086FF;
+            --chart-grey: #B0B0B0;
+            
+            /* PLANILHA (SEMPRE CLARA) */
+            --sheet-header: #0086FF; 
+            --sheet-bg: #FFFFFF;        
+            --sheet-text: #333333;      
+            --sheet-line: #e0e0e0;      
+            --sheet-hover: #f0f8ff; 
+        }
+
+        /* --- TEMA LIGHT (ATIVADO PELO BOTÃO) --- */
+        body.light-mode {
+            --bg-master: #F2F4F8; /* Cinza Gelo */
+            --bg-sidebar: #FFFFFF; 
+            --bg-card: #FFFFFF;
+            --text-main: #333333; 
+            --text-muted: #666666;
+            --border: 1px solid #E5E7EB;
+            --input-bg: #FFFFFF;
+            --input-border: #CCCCCC;
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; outline:none; font-family: 'Inter', sans-serif; }
+        body { background: var(--bg-master); color: var(--text-main); height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; }
+
+        /* MODO DE IMPRESSÃO (PDF) */
+        body.print-mode { background-color: #ffffff !important; color: #000 !important; }
+        body.print-mode .chart-box { background-color: #ffffff !important; border: 1px solid #ccc !important; }
+        body.print-mode h1 { color: #0086FF !important; }
+        body.print-mode .ai-box { background-color: #f0f8ff !important; color: #333 !important; }
+        body.print-mode .btn-chart-dl { display: none !important; }
+
+        /* LAYOUT */
+        #app-container { display: none; height: 100vh; grid-template-columns: 260px 1fr; }
+        #app-container.active { display: grid; }
+
+        /* LOGIN */
+        #login-screen {
+            height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: radial-gradient(circle at center, var(--bg-sidebar) 0%, var(--bg-master) 100%);
+        }
+        .login-box {
+            background: var(--bg-card); border: 1px solid var(--chart-blue);
+            padding: 40px; border-radius: 16px; width: 400px; text-align: center;
+            box-shadow: 0 0 50px rgba(0, 134, 255, 0.15); backdrop-filter: blur(10px);
+        }
+
+        /* SIDEBAR */
+        aside { background: var(--bg-sidebar); border-right: var(--border); padding: 25px; display: flex; flex-direction: column; z-index: 100; transition: background 0.3s; }
+        .brand { font-size: 1.3rem; font-weight: 800; color: var(--text-main); margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+        .brand i { color: var(--chart-blue); }
+        .current-db { font-size: 0.7rem; color: var(--chart-blue); border: 1px solid var(--chart-blue); padding: 5px 10px; border-radius: 4px; margin-bottom: 30px; text-transform: uppercase; font-weight: 700; text-align: center; }
+
+        nav button {
+            background: transparent; border: none; width: 100%; padding: 14px;
+            color: var(--text-muted); text-align: left; font-weight: 600;
+            border-radius: 8px; cursor: pointer; display: flex; gap: 12px; margin-bottom: 5px;
+            transition: 0.2s; align-items: center;
+        }
+        nav button:hover { background: rgba(0, 134, 255, 0.05); color: var(--chart-blue); }
+        nav button.active { background: rgba(0, 134, 255, 0.1); color: var(--chart-blue); border-left: 3px solid var(--chart-blue); }
+
+        .footer-links { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+        .btn-ext { background: var(--bg-card); border: var(--border); color: var(--text-muted); padding: 10px; border-radius: 6px; text-align: center; font-size: 0.75rem; font-weight: 700; text-decoration: none; display: flex; justify-content: center; gap: 8px; transition: 0.2s;}
+        .btn-ext:hover { border-color: var(--chart-blue); color: var(--text-main); }
+        .btn-logout { background: #330000; border: 1px solid #550000; color: #ff5555; margin-top: 10px; }
+        
+        /* Ajuste do botão de tema */
+        .btn-theme { background: transparent; border: 1px solid var(--text-muted); color: var(--text-main); cursor:pointer; }
+
+        /* MAIN */
+        main { padding: 40px; overflow-y: auto; }
+        h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 10px; }
+        .subtitle { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 30px; }
+
+        .glass-panel { background: var(--bg-card); border: var(--border); border-radius: 12px; padding: 25px; margin-bottom: 25px; transition: background 0.3s; }
+        .grid-form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .span-2 { grid-column: span 2; }
+        
+        label { display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; font-weight: 600; }
+        input, select, textarea { width: 100%; background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-main); padding: 14px; border-radius: 6px; transition: 0.3s; }
+        input:focus, select:focus, textarea:focus { border-color: var(--chart-blue); outline: none; }
+        
+        .btn-primary { background: var(--chart-blue); color: #fff; border: none; padding: 15px; width: 100%; font-weight: 800; border-radius: 6px; cursor: pointer; margin-top: 10px; transition: 0.3s; }
+        .btn-primary:hover { background: #0060b9; }
+
+        /* TOOLBAR */
+        .db-toolbar {
+            display: grid; grid-template-columns: 1fr 1fr 1fr 0.5fr 0.5fr auto; gap: 10px;
+            background: var(--bg-sidebar); padding: 20px; 
+            border-radius: 10px; border: var(--border); align-items: flex-end; margin-bottom: 20px;
+        }
+        .action-group { display: flex; gap: 10px; }
+        .btn-action { height: 46px; padding: 0 20px; border-radius: 6px; font-weight: 700; cursor: pointer; border: none; display: flex; align-items: center; gap: 8px; font-size: 0.8rem; }
+        .btn-gen { background: #0086FF; color: #fff; }
+        .btn-pdf { background: #fff; color: #000; border: 1px solid #ccc; }
+        .btn-csv { background: #222; color: #fff; border: 1px solid #444; }
+
+        /* PLANILHA MAGALU CLEAN */
+        .magalu-sheet-container {
+            background: var(--sheet-bg); 
+            border-radius: 8px; overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); border: 1px solid #ccc;
+        }
+        .table-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1000px; font-family: 'Open Sans', sans-serif; }
+        thead tr { background: var(--sheet-header); }
+        th { text-align: left; padding: 14px 18px; color: #fff; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; border-right: 1px solid rgba(255,255,255,0.1); }
+        td { padding: 12px 18px; color: var(--sheet-text); border-bottom: 1px solid var(--sheet-line); font-size: 0.85rem; }
+        tbody tr:hover { background: var(--sheet-hover); }
+        .status-badge { padding: 4px 10px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+        .st-tratativa { color: #b45309; background: #fffbeb; border: 1px solid #fcd34d; }
+        .st-finalizado { color: #065f46; background: #ecfdf5; border: 1px solid #6ee7b7; }
+        .st-desativado { color: #9f1239; background: #fff1f2; border: 1px solid #fda4af; }
+
+        /* DASHBOARD GRID */
+        .dash-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .chart-box { 
+            background: var(--bg-card); border: var(--border); border-radius: 12px; 
+            padding: 15px; height: 380px; position: relative; 
+            display: flex; flex-direction: column; transition: background 0.3s;
+        }
+        
+        .btn-chart-dl {
+            position: absolute; top: 10px; right: 10px; z-index: 10;
+            background: rgba(128, 128, 128, 0.2); border: 1px solid var(--border);
+            color: var(--text-muted); padding: 5px 10px; border-radius: 4px; cursor: pointer;
+            font-size: 0.65rem; font-weight: 600; transition: 0.2s;
+            display: flex; align-items: center; gap: 5px;
+        }
+        .btn-chart-dl:hover { background: var(--chart-blue); color: #fff; border-color: var(--chart-blue); }
+
+        .ai-box { background: rgba(0, 134, 255, 0.1); border-left: 4px solid var(--chart-blue); padding: 20px; border-radius: 0 8px 8px 0; margin-bottom: 25px; }
+
+        /* MODAL */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal-content { background: var(--bg-card); width: 700px; max-height: 90vh; border: 1px solid var(--border); border-radius: 12px; padding: 30px; overflow-y: auto; color: var(--text-main); }
+        .log-item { border-left: 2px solid var(--chart-blue); padding-left: 15px; margin-bottom: 15px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <div class="login-box">
+        <div class="brand" style="justify-content:center; margin-bottom:20px"><i class="fas fa-layer-group"></i> Controle de Clientes</div>
+        <input id="workspace-name" placeholder="Nome da Base..." style="text-align:center; margin-bottom:20px; font-weight:700">
+        <button onclick="App.login()" class="btn-primary">ENTRAR</button>
+    </div>
+</div>
+
+<div id="app-container">
+    <aside>
+        <div>
+            <div class="brand"><i class="fas fa-layer-group"></i> Controle de Clientes</div>
+            <div class="current-db" id="db-indicator">...</div>
+            <nav>
+                <button onclick="App.nav('cadastro')" id="nav-cadastro" class="active"><i class="fas fa-plus-circle"></i> Novo Registro</button>
+                <button onclick="App.nav('database')" id="nav-database"><i class="fas fa-database"></i> Base de Dados</button>
+            </nav>
+        </div>
+        
+        <div class="footer-links">
+            <button onclick="App.toggleTheme()" class="btn-ext btn-theme"><i class="fas fa-adjust"></i> 🌗 TEMA (Claro/Escuro)</button>
+            
+            <a href="controle de clientes.html" target="_blank" class="btn-ext" style="color:#a4c639; border-color:#a4c639"><i class="fas fa-bullhorn"></i> RECLAME AQUI</a>
+            <a href="index.html" target="_blank" class="btn-ext" style="color:#0086FF; border-color:#0086FF"><i class="fas fa-university"></i> CONSUMIDOR.GOV</a>
+            <button onclick="location.reload()" class="btn-ext btn-logout">SAIR</button>
+        </div>
+    </aside>
+
+    <main>
+        <div id="modalClient" class="modal-overlay">
+            <div class="modal-content">
+                <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:15px; margin-bottom:20px">
+                    <h3>Ficha do Cliente</h3>
+                    <button onclick="App.closeModal()" style="background:none; border:none; color:var(--text-main); font-size:1.5rem; cursor:pointer">×</button>
+                </div>
+                <div id="modal-info" style="margin-bottom:25px; line-height:1.6; color:var(--text-muted);"></div>
+                <h4 style="color:var(--chart-blue); margin-bottom:15px">Histórico</h4>
+                <div id="modal-logs" style="max-height:200px; overflow-y:auto; margin-bottom:25px;"></div>
+                <div style="background:rgba(128,128,128,0.1); padding:20px; border-radius:8px;">
+                    <textarea id="log-text" rows="2" placeholder="Descreva a ação..."></textarea>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-top:15px">
+                        <select id="log-status"><option value="Tratativa">Tratativa</option><option value="Finalizado">Finalizado</option><option value="Desativado">Desativado</option></select>
+                        <button onclick="App.saveLog()" class="btn-primary" style="margin:0">SALVAR</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section id="view-cadastro" class="fade-in">
+            <h1>Novo Registro</h1>
+            <div class="subtitle">Adicionando à base: <strong style="color:var(--chart-blue)" id="lbl-workspace">...</strong></div>
+            <form onsubmit="event.preventDefault(); App.saveRecord();">
+                <div class="glass-panel">
+                    <div class="grid-form">
+                        <div class="span-2"><label>Nome Completo</label><input id="cad_nome" required></div>
+                        <div><label>Data Abertura</label><input type="date" id="cad_data" required></div>
+                        <div><label>Data Prevista</label><input type="date" id="cad_prazo"></div>
+                        <div><label>Área</label><input id="cad_area" placeholder="Digite a área..." required></div>
+                        <div><label>Central?</label><select id="cad_central"><option value="Sim">Sim</option><option value="Não">Não</option></select></div>
+                        <div><label>Regional</label><input id="cad_reg" placeholder="Ex: Sul"></div>
+                        <div><label>Segmento</label><input id="cad_seg" placeholder="Ex: Varejo"></div>
+                        <div class="span-2"><label>Motivo</label><input id="cad_motivo" required></div>
+                        <div class="span-2"><label>Detalhes</label><textarea id="cad_obs" rows="3"></textarea></div>
+                        <div class="span-2"><button class="btn-primary">CADASTRAR</button></div>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section id="view-database" class="hidden">
+            <h1>Base de Dados</h1>
+            <div class="subtitle">Gerenciamento.</div>
+
+            <div class="db-toolbar">
+                <div><label>Buscar</label><input type="text" id="db_search" placeholder="Nome..." onkeyup="App.renderTable()"></div>
+                <div><label>Regional</label><input type="text" id="db_regional" placeholder="Todas" onkeyup="App.renderTable()"></div>
+                <div><label>Dia</label><input type="number" id="db_dia" placeholder="DD" min="1" max="31" onchange="App.renderTable()"></div>
+                <div><label>Mês</label><select id="db_mes" onchange="App.renderTable()"><option value="01">Jan</option><option value="02">Fev</option><option value="03">Mar</option><option value="04">Abr</option><option value="05">Mai</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Ago</option><option value="09">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select></div>
+                <div><label>Ano</label><select id="db_ano" onchange="App.renderTable()"><option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option></select></div>
+                <div class="action-group">
+                    <button onclick="App.generateReport()" class="btn-action btn-gen"><i class="fas fa-chart-pie"></i></button>
+                    <button onclick="App.exportPDF()" class="btn-action btn-pdf"><i class="fas fa-file-pdf"></i></button>
+                    <button onclick="App.exportCSV()" class="btn-action btn-csv"><i class="fas fa-file-csv"></i></button>
+                </div>
+            </div>
+
+            <div class="magalu-sheet-container" id="table-print">
+                <div class="table-wrapper">
+                    <table id="mainTable">
+                        <thead>
+                            <tr>
+                                <th>Data</th><th>Regional</th><th>Cliente</th><th>Motivo</th><th>Área</th><th>Central?</th><th>Status</th><th>Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-report" class="hidden">
+            <div id="print-area">
+                <div style="display:flex; justify-content:space-between; margin-bottom:30px">
+                    <div>
+                        <h1>Relatório de Inteligência</h1>
+                        <div class="subtitle" id="report-period">Análise do Período</div>
+                    </div>
+                    <div style="display:flex; gap:10px">
+                        <button onclick="App.exportReportPDF()" style="background:#fff; color:#000; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:700"><i class="fas fa-file-pdf"></i> PDF Completo</button>
+                        <button onclick="App.nav('database')" style="background:#222; color:#fff; border:1px solid #444; padding:10px 20px; border-radius:6px; cursor:pointer;">Voltar</button>
+                    </div>
+                </div>
+
+                <div class="ai-box">
+                    <h3 style="color:var(--chart-blue); margin-bottom:10px"><i class="fas fa-robot"></i> ANÁLISE DETALHADA</h3>
+                    <div id="ai-content" style="line-height:1.6; color:var(--text-muted)">Processando dados...</div>
+                </div>
+
+                <div class="dash-grid">
+                    <div class="chart-box" style="grid-column: span 2">
+                        <button class="btn-chart-dl" onclick="App.downloadChart('chart-central')"><i class="fas fa-download"></i> BAIXAR GRÁFICO</button>
+                        <div id="chart-central" style="width:100%; height:100%"></div>
+                    </div>
+                    <div class="chart-box" style="grid-column: span 2">
+                        <button class="btn-chart-dl" onclick="App.downloadChart('chart-motivos')"><i class="fas fa-download"></i> BAIXAR GRÁFICO</button>
+                        <div id="chart-motivos" style="width:100%; height:100%"></div>
+                    </div>
+                    <div class="chart-box">
+                        <button class="btn-chart-dl" onclick="App.downloadChart('chart-pie')"><i class="fas fa-download"></i> BAIXAR GRÁFICO</button>
+                        <div id="chart-pie" style="width:100%; height:100%"></div>
+                    </div>
+                    <div class="chart-box">
+                        <button class="btn-chart-dl" onclick="App.downloadChart('chart-growth')"><i class="fas fa-download"></i> BAIXAR GRÁFICO</button>
+                        <div id="chart-growth" style="width:100%; height:100%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+    class App {
+        static db = [];
+        static currentId = null;
+        static currentDBKey = '';
+
+        static login() {
+            const input = document.getElementById('workspace-name').value.trim();
+            if(!input) { alert('Digite um nome para a base de dados.'); return; }
+            this.currentDBKey = `nexus_db_${input}`;
+            const saved = localStorage.getItem(this.currentDBKey);
+            this.db = saved ? JSON.parse(saved) : [];
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('app-container').classList.add('active');
+            document.getElementById('db-indicator').innerText = `BASE: ${input}`;
+            document.getElementById('lbl-workspace').innerText = input;
+            this.init();
+        }
+
+        static init() {
+            document.getElementById('cad_data').value = moment().format('YYYY-MM-DD');
+            document.getElementById('cad_prazo').value = moment().add(5, 'days').format('YYYY-MM-DD');
+            document.getElementById('db_mes').value = moment().format('MM');
+            document.getElementById('db_ano').value = moment().format('YYYY');
+            
+            // Verifica preferência de tema salva (opcional)
+            if(localStorage.getItem('theme') === 'light') {
+                document.body.classList.add('light-mode');
+            }
+            
+            this.renderTable();
+        }
+
+        static nav(view) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+            if(document.getElementById(`nav-${view}`)) document.getElementById(`nav-${view}`).classList.add('active');
+            if(view === 'database') this.renderTable();
+        }
+
+        // --- SISTEMA DE TEMAS ---
+        static toggleTheme() {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            localStorage.setItem('theme', isLight ? 'light' : 'dark');
+            
+            // Se estiver na tela de relatório, regera os gráficos para ajustar as cores
+            if(!document.getElementById('view-report').classList.contains('hidden')) {
+                this.generateReport();
+            }
+        }
+
+        static saveRecord() {
+            const rec = {
+                id: Date.now(),
+                nome: document.getElementById('cad_nome').value,
+                data: document.getElementById('cad_data').value,
+                prazo: document.getElementById('cad_prazo').value,
+                area: document.getElementById('cad_area').value,
+                central: document.getElementById('cad_central').value,
+                reg: document.getElementById('cad_reg').value,
+                seg: document.getElementById('cad_seg').value,
+                motivo: document.getElementById('cad_motivo').value,
+                obs: document.getElementById('cad_obs').value,
+                status: 'Tratativa',
+                logs: [{date: moment().format('DD/MM/YYYY HH:mm'), text: 'Registro criado.'}]
+            };
+            this.db.push(rec);
+            this.saveDB();
+            alert('Salvo!');
+            document.querySelector('form').reset();
+            this.renderTable();
+        }
+
+        static saveDB() { localStorage.setItem(this.currentDBKey, JSON.stringify(this.db)); }
+
+        static getFilteredData() {
+            const diaInput = document.getElementById('db_dia').value;
+            const mesInput = document.getElementById('db_mes').value;
+            const anoInput = document.getElementById('db_ano').value;
+            const regInput = document.getElementById('db_regional').value.toLowerCase();
+            const searchInput = document.getElementById('db_search').value.toLowerCase();
+
+            return this.db.filter(r => {
+                const dataObj = moment(r.data);
+                const matchAno = dataObj.format('YYYY') === anoInput;
+                const matchMes = dataObj.format('MM') === mesInput;
+                let matchDia = true;
+                if(diaInput) matchDia = dataObj.format('DD') === diaInput.padStart(2, '0');
+                const matchNome = r.nome.toLowerCase().includes(searchInput);
+                const regionalCadastro = (r.reg || '').toLowerCase();
+                const matchReg = regionalCadastro.includes(regInput);
+                return matchAno && matchMes && matchDia && matchNome && matchReg;
+            });
+        }
+
+        static renderTable() {
+            const data = this.getFilteredData();
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            data.sort((a,b) => new Date(b.data) - new Date(a.data));
+
+            if(data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px;">Nenhum registro encontrado.</td></tr>';
+                return;
+            }
+
+            data.forEach(r => {
+                let badge = 'st-tratativa';
+                if(r.status === 'Finalizado') badge = 'st-finalizado';
+                if(r.status === 'Desativado') badge = 'st-desativado';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${moment(r.data).format('DD/MM/YY')}</td>
+                        <td>${r.reg || '-'}</td>
+                        <td>${r.nome}</td>
+                        <td>${r.motivo}</td>
+                        <td>${r.area}</td>
+                        <td>${r.central}</td>
+                        <td><span class="status-badge ${badge}">${r.status}</span></td>
+                        <td><button onclick="App.openModal(${r.id})" style="background:none;border:none;color:#0086FF;cursor:pointer"><i class="fas fa-eye"></i></button></td>
+                    </tr>`;
+            });
+        }
+
+        static openModal(id) {
+            this.currentId = id;
+            const r = this.db.find(x => x.id == id);
+            document.getElementById('modal-info').innerHTML = `
+                <strong>Cliente:</strong> ${r.nome}<br>
+                <strong>Regional:</strong> ${r.reg || 'N/A'} | <strong>Área:</strong> ${r.area}<br>
+                <strong>Motivo:</strong> ${r.motivo}<br>
+                <strong>Obs:</strong> ${r.obs}
+            `;
+            document.getElementById('log-status').value = r.status;
+            this.renderLogs(r.logs);
+            document.getElementById('modalClient').style.display = 'flex';
+        }
+
+        static renderLogs(logs) {
+            const div = document.getElementById('modal-logs');
+            div.innerHTML = '';
+            [...logs].reverse().forEach(l => {
+                div.innerHTML += `<div class="log-item"><div class="log-date">${l.date}</div><div class="log-text">${l.text}</div></div>`;
+            });
+        }
+
+        static saveLog() {
+            const txt = document.getElementById('log-text').value;
+            const sts = document.getElementById('log-status').value;
+            const idx = this.db.findIndex(x => x.id == this.currentId);
+            if(idx > -1) {
+                this.db[idx].status = sts;
+                if(txt) this.db[idx].logs.push({date: moment().format('DD/MM/YYYY HH:mm'), text: `${txt} (${sts})`});
+                else if (this.db[idx].status !== sts) this.db[idx].logs.push({date: moment().format('DD/MM/YYYY HH:mm'), text: `Status alterado: ${sts}`});
+                this.saveDB();
+                this.renderLogs(this.db[idx].logs); 
+                this.renderTable();
+                document.getElementById('log-text').value = '';
+                alert('Atualizado!');
+            }
+        }
+        static closeModal() { document.getElementById('modalClient').style.display = 'none'; }
+
+        static generateReport() {
+            const m = document.getElementById('db_mes').value;
+            const y = document.getElementById('db_ano').value;
+            const data = this.getFilteredData();
+            
+            if(data.length === 0) { alert('Sem dados.'); return; }
+
+            this.nav('report');
+            document.getElementById('report-period').innerText = `Filtro Aplicado: ${data.length} registros`;
+
+            // Detecta tema para as cores do gráfico NA TELA
+            const isLight = document.body.classList.contains('light-mode');
+            const textColor = isLight ? '#333' : '#999';
+            const gridColor = isLight ? '#eee' : '#333';
+
+            const colorBlue = '#0086FF';
+            const colorGrey = '#B0B0B0';
+            const getAltColors = (count) => Array.from({length: count}, (_, i) => i % 2 === 0 ? colorBlue : colorGrey);
+            const plotConfig = { displayModeBar: false }; // REMOVE BARRA PADRÃO
+
+            const layout = {
+                paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+                font: {family:'Inter', color: textColor}, 
+                margin: {l:50, r:20, t:40, b:40},
+                xaxis: {gridcolor: gridColor}, yaxis: {gridcolor: gridColor}
+            };
+
+            // 1. LINE CHART
+            const motivos = [...new Set(data.map(r => r.motivo))];
+            const simCounts = motivos.map(mot => data.filter(r => r.motivo === mot && r.central === 'Sim').length);
+            const naoCounts = motivos.map(mot => data.filter(r => r.motivo === mot && r.central === 'Não').length);
+            Plotly.newPlot('chart-central', [
+                { x: motivos, y: simCounts, type: 'scatter', mode: 'lines+markers', name: 'Sim (Contato)', line: {color: colorBlue, width: 3}, marker: {size: 8} },
+                { x: motivos, y: naoCounts, type: 'scatter', mode: 'lines+markers', name: 'Não (Sem Contato)', line: {color: colorGrey, width: 3}, marker: {size: 8} }
+            ], { ...layout, title: 'Contato Central x Motivo', xaxis:{title:'Motivos'}, yaxis:{title:'Volume'} }, plotConfig);
+
+            // 2. MOTIVO %
+            const countsMotivo = {};
+            data.forEach(r => countsMotivo[r.motivo] = (countsMotivo[r.motivo]||0)+1);
+            const sortedMotivos = Object.entries(countsMotivo).sort((a,b)=>b[1]-a[1]);
+            const xMot = sortedMotivos.map(i=>i[0]);
+            const yMot = sortedMotivos.map(i=> ((i[1]/data.length)*100).toFixed(1) );
+            Plotly.newPlot('chart-motivos', [{ x: xMot, y: yMot, type: 'bar', marker: { color: getAltColors(xMot.length) }, text: yMot.map(v => v + '%'), textposition: 'auto' }], { ...layout, title: 'Volume por Motivo (%)', yaxis: {title: '%'} }, plotConfig);
+
+            // 3. TOP 3
+            const top3Data = sortedMotivos.slice(0, 3);
+            Plotly.newPlot('chart-pie', [{ x: top3Data.map(i=>i[0]), y: top3Data.map(i=>i[1]), type: 'bar', marker: { color: getAltColors(3) }, text: top3Data.map(i=>i[1]), textposition: 'auto' }], { ...layout, title: 'Top 3 Ofensores (Volume)' }, plotConfig);
+
+            // 4. REGIONAL
+            const countsReg = {};
+            data.forEach(r => { const reg = r.reg || 'N/A'; countsReg[reg] = (countsReg[reg]||0)+1; });
+            const sortedReg = Object.entries(countsReg).sort((a,b)=>a[1]-b[1]);
+            Plotly.newPlot('chart-growth', [{ x: sortedReg.map(i=>i[1]), y: sortedReg.map(i=>i[0]), type: 'scatter', mode: 'lines+markers', line: {color: colorBlue, width: 2}, marker: {color: colorGrey, size: 8} }], { ...layout, title: 'Volume por Regional (Linha)', xaxis:{title:'Volume'}, yaxis:{title:'Regional'} }, plotConfig);
+
+            document.getElementById('ai-content').innerHTML = `Total de <strong>${data.length}</strong> registros. Maior ofensor: <strong>"${sortedMotivos[0]?.[0]}"</strong>.`;
+        }
+
+        static exportPDF() {
+            const el = document.getElementById('table-print');
+            html2pdf().set({ margin: 10, filename: 'Planilha_Clientes.pdf', html2canvas: { scale: 2 }, jsPDF: { orientation: 'landscape' } }).from(el).save();
+        }
+
+        static exportReportPDF() {
+            document.body.classList.add('print-mode');
+            const el = document.getElementById('print-area');
+            html2pdf().set({ margin: 5, filename: 'Relatorio_Graficos.pdf', html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { orientation: 'landscape' } }).from(el).save().then(() => { document.body.classList.remove('print-mode'); });
+        }
+        
+        // --- DOWNLOAD MANUAL (FORÇA BRANCO) ---
+        static downloadChart(divId) {
+            Plotly.downloadImage(divId, { format: 'png', width: 800, height: 600, filename: 'grafico_magalu', background: '#ffffff' });
+        }
+        
+        static exportCSV() {
+            const data = this.getFilteredData();
+            const ws = XLSX.utils.json_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Base");
+            XLSX.writeFile(wb, `Base.xlsx`);
+        }
+    }
+</script>
+</body>
+</html>
